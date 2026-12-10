@@ -284,6 +284,7 @@ def resolve_account_proxy(account: Dict[str, Any], target_region: str, proxy_tem
     if not raw:
         return ""
     if ":" not in raw and "@" not in raw and len(raw) >= 24:
+        api_key = raw
         if raw in _FLOPPY_CACHE:
             raw = _FLOPPY_CACHE[raw]
         else:
@@ -299,7 +300,7 @@ def resolve_account_proxy(account: Dict[str, Any], target_region: str, proxy_tem
                     u = items[0]["username"]
                     p = items[0]["password"]
                     raw = f"http://{u}-type-residential-country-{{COUNTRY}}-session-{{session}}-rotation-0:{p}@geo.g-w.info:10080"
-                    _FLOPPY_CACHE[proxy_template.strip()] = raw
+                    _FLOPPY_CACHE[api_key] = raw
             except Exception:
                 pass
     cc_lower = (target_region or "TR").lower()
