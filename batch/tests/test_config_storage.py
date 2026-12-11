@@ -125,7 +125,7 @@ def load_proxy_resolver():
             nodes.append(node)
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "_FLOPPY_CACHE":
             nodes.append(node)
-        elif isinstance(node, ast.FunctionDef) and node.name == "resolve_account_proxy":
+        elif isinstance(node, ast.FunctionDef) and node.name in {"resolve_account_proxy", "parse_proxy_string"}:
             nodes.append(node)
     namespace = {}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(ENGINE_PATH), "exec"), namespace)

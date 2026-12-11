@@ -2137,13 +2137,23 @@
       }
 
       async function openBrowser(accountId) {
+        try {
+          const res = await fetch("/api/open_browser", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ account_id: accountId }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            alert(data.detail || "打开浏览器失败");
+            return;
+          }
+        } catch {
+          alert("无法打开浏览器，请检查控制台连接后重试。");
+          return;
+        }
         openedBrowserMap[accountId] = true;
         fetchState();
-        await fetch("/api/open_browser", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ account_id: accountId }),
-        });
         setTimeout(() => {
           delete openedBrowserMap[accountId];
           fetchState();

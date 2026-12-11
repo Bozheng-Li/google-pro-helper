@@ -295,14 +295,17 @@ def resolve_account_proxy(account: Dict[str, Any], target_region: str, proxy_tem
                     headers={"X-Api-Key": raw, "User-Agent": "Mozilla/5.0", "Connection": "close"},
                 )
                 resp = json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
-                items = resp.get("items") or []
-                if items:
-                    u = items[0]["username"]
-                    p = items[0]["password"]
-                    raw = f"http://{u}-type-residential-country-{{COUNTRY}}-session-{{session}}-rotation-0:{p}@geo.g-w.info:10080"
-                    _FLOPPY_CACHE[api_key] = raw
-            except Exception:
-                pass
+                items = resp["items"]
+                if not isinstance(items, list) or not items:
+                    raise ValueError("Missing proxy subuser")
+                u = items[0]["username"]
+                p = items[0]["password"]
+                if not isinstance(u, str) or not u.strip() or not isinstance(p, str) or not p.strip():
+                    raise ValueError("Invalid proxy credentials")
+            except (OSError, ValueError, TypeError, KeyError, IndexError):
+                raise ValueError("FloppyData 代理解析失败：请检查 API Key、服务状态和可用子账号。") from None
+            raw = f"http://{u}-type-residential-country-{{COUNTRY}}-session-{{session}}-rotation-0:{p}@geo.g-w.info:10080"
+            _FLOPPY_CACHE[api_key] = raw
     cc_lower = (target_region or "TR").lower()
     cc_upper = cc_lower.upper()
     sess_seed = re.sub(r"[^a-zA-Z0-9]", "", account.get("id", "acc")) + hashlib.md5(
@@ -1702,9 +1705,14 @@ class GoogleUltraAutomator:
             self.update_state(status="error", step_message=f"❌ {err_card}")
             return
 
+        try:
+            resolved_proxy = resolve_account_proxy(self.account, self.target_region, self.proxy_template)
+            parsed_proxy = parse_proxy_string(resolved_proxy)
+        except ValueError as exc:
+            self.log(f"❌ {exc}")
+            self.update_state(status="error", step_message=f"❌ {exc}")
+            return
         user_data_dir = get_profile_dir(self.account["id"], self.account["email"])
-        resolved_proxy = resolve_account_proxy(self.account, self.target_region, self.proxy_template)
-        parsed_proxy = parse_proxy_string(resolved_proxy)
 
         chrome_args = [
             CHROME_PATH,
