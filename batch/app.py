@@ -160,10 +160,6 @@ async def test_proxy(req: ProxyTestReq):
     cfg = load_config()
     tpl = (req.proxy_template or cfg.get("proxy_template") or "").strip()
     region = (req.target_region or cfg.get("target_region") or "TR").upper()
-    resolved = resolve_account_proxy({"id": f"probe{int(time.time())%1000}", "email": "probe@gmail.com"}, region, tpl)
-    if not resolved:
-        return {"ok": False, "message": "未填写代理模板"}
-
     def _sync_probe():
         import urllib.request
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": resolved, "https": resolved}))
@@ -184,6 +180,9 @@ async def test_proxy(req: ProxyTestReq):
         return data, bal_gb
 
     try:
+        resolved = resolve_account_proxy({"id": f"probe{int(time.time())%1000}", "email": "probe@gmail.com"}, region, tpl)
+        if not resolved:
+            return {"ok": False, "message": "未填写代理模板"}
         data, bal_gb = await asyncio.to_thread(_sync_probe)
         ip = data.get("ip", "Unknown")
         cc = data.get("country_code", "??")
@@ -495,11 +494,14 @@ async def open_browser_manual(req: AccountActionReq):
     if not target_acc:
         raise HTTPException(status_code=404, detail="账号不存在")
 
-    user_data_dir = get_profile_dir(target_acc["id"], target_acc["email"])
     target_region = cfg.get("target_region", "US")
     proxy_template = cfg.get("proxy_template", "")
-    resolved_proxy = resolve_account_proxy(target_acc, target_region, proxy_template)
-    parsed_proxy = parse_proxy_string(resolved_proxy)
+    try:
+        resolved_proxy = resolve_account_proxy(target_acc, target_region, proxy_template)
+        parsed_proxy = parse_proxy_string(resolved_proxy)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    user_data_dir = get_profile_dir(target_acc["id"], target_acc["email"])
 
     chrome_args = [
         CHROME_PATH,

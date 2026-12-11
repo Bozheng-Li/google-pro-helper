@@ -109,5 +109,48 @@ class ConfigStorageTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.path.parent.iterdir()), ["config.json"])
 
 
+ENGINE_PATH = Path(os.environ.get("PROXY_ENGINE", Path(__file__).resolve().parents[1] / "automation_engine.py"))
+
+
+def load_proxy_resolver():
+    # Exercise the real proxy resolver without importing the browser engine.
+    source = ast.parse(ENGINE_PATH.read_text(encoding="utf-8"), filename=str(ENGINE_PATH))
+    nodes = []
+    for node in source.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "typing":
+            nodes.append(node)
+        elif isinstance(node, ast.Import) and all(
+            alias.name in {"json", "os", "re", "hashlib", "time"} for alias in node.names
+        ):
+            nodes.append(node)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "_FLOPPY_CACHE":
+            nodes.append(node)
+        elif isinstance(node, ast.FunctionDef) and node.name in {"resolve_account_proxy", "parse_proxy_string"}:
+            nodes.append(node)
+    namespace = {}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(ENGINE_PATH), "exec"), namespace)
+    return namespace
+
+
+class ProxyResolutionTests(unittest.TestCase):
+    def test_floppy_api_key_result_is_cached_for_account_proxy(self):
+        resolver = load_proxy_resolver()
+        resolver["_FLOPPY_CACHE"].clear()
+        api_key = "A" * 32
+        account = {"id": "acc1", "email": "test@example.invalid", "proxy": api_key}
+
+        class Response:
+            def read(self):
+                return json.dumps({"items": [{"username": "subuser1", "password": "secret1"}]}).encode("utf-8")
+
+        with mock.patch("urllib.request.urlopen", return_value=Response()) as urlopen:
+            first = resolver["resolve_account_proxy"](account, "US", "")
+            second = resolver["resolve_account_proxy"](account, "US", "")
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(first, second)
+        self.assertIn("-country-US-", second)
+        self.assertIn("subuser1", second)
+
+
 if __name__ == "__main__":
     unittest.main()
